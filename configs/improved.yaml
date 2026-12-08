@@ -1,0 +1,79 @@
+# Same data, features, architecture, epochs and evaluation as the thesis. Only the
+# conditioning of the training problem changes: standardised inputs/target, Xavier init and
+# Adam on mini-batches. This keeps the comparison with thesis_replication controlled.
+name: improved
+seed: 123
+
+data:
+  symbol: "^GSPC"
+  start: "2000-01-01"
+  end: "2025-04-30"
+  train_end: "2015-12-31"
+  val_end: "2019-12-31"
+
+features:
+  n_lags: 10
+  rolling_step: 5
+  garch: {p: 2, q: 2, ar_lags: 1}
+
+scaling:
+  method: standard      # z-scores estimated on the training period
+
+nn:
+  hidden: [50, 30]
+  activation: sigmoid
+  output_activation: identity
+  init: xavier
+  train:
+    epochs: 100
+    optimizer: adam
+    learning_rate: 0.001
+    batch_size: 64
+    # No L2 penalty for the traded nets (as in the thesis). The L2 study below is reported
+    # in tables/nn_l2_study.csv: on the validation period every penalised ensemble has a
+    # higher MSE than the zero forecast until lambda is large enough to shrink the net to a
+    # constant (its unpenalised output bias = the training-period drift), whose sign rule
+    # is simply buy-and-hold. Penalty: lambda / n_weights * sum(W^2), biases unpenalised.
+    l2_lambda: 0.0
+    l2_study_grid: [0.0, 0.1, 1.0, 3.0, 10.0, 30.0]
+    l2_study_seeds: 5
+    early_stopping_patience: null
+    use_validation: false
+  ensemble: {start: 3, n: 20}
+  lpd_seed: 10
+  variance: {start: 10, n: 16}
+
+strategy:
+  fee: 0.001
+  lpd_risk: {quantile: 0.8, window: 20}
+
+baselines:
+  top_k: 4
+  rf:
+    mtry: [3, 5, 7]
+    min_node_size: [3, 5, 10]
+    splitrule: [variance, extratrees]
+    n_trees: 1000
+    seed: 10
+  xgb:
+    max_depth: [3]
+    eta: [0.0001, 0.0005]
+    subsample: [1.0]
+    colsample_bytree: [0.5]
+    min_child_weight: [0.1, 0.5, 1, 5, 10, 15]
+    gamma: [4.0]
+    reg_lambda: [0.5]
+    reg_alpha: [0.0]
+    scale_pos_weight: 0.99
+    base_score: 0.5             # R xgboost default; xgboost>=2 would estimate it from labels
+    n_rounds: 500
+    early_stopping_rounds: 50
+    seed: 10
+  svr:
+    cost: [0.01, 0.1, 1.0]
+    gamma: [0.02, 0.1, 0.5]
+    epsilon: [0.7, 0.8, 0.9, 0.95]
+
+explain:
+  shap_max_rows: 300
+  shap_background: 100

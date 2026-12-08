@@ -1,0 +1,73 @@
+# Faithful replication of the modelling choices in the thesis (main SP500.R / neuralnet_functions.R).
+# Only genuine bugs are fixed (see docs/r_to_python.md). Numbers will not match the thesis
+# bit-for-bit: different RNG streams, data revisions, ranger vs sklearn, fGarch vs arch.
+name: thesis_replication
+seed: 123
+
+data:
+  symbol: "^GSPC"
+  start: "2000-01-01"
+  end: "2025-04-30"
+  train_end: "2015-12-31"
+  val_end: "2019-12-31"
+
+features:
+  n_lags: 10
+  rolling_step: 5
+  garch: {p: 2, q: 2, ar_lags: 1}
+
+scaling:
+  method: thesis        # raw inputs, calendar dummies / 1000, raw target
+  dummy_divisor: 1000
+
+nn:
+  hidden: [50, 30]
+  activation: sigmoid
+  output_activation: identity   # linear_output <- T
+  init: thesis_uniform          # runif * 0.9 / fan_in (output layer: 0.9 / n_y)
+  train:
+    epochs: 100
+    optimizer: gd               # full-batch gradient descent
+    learning_rate: 0.03         # 0.3 / 10 for linear output
+    batch_size: null
+    l2_lambda: 0.0
+    early_stopping_patience: null
+    use_validation: false       # the thesis monitored the training MSE
+  ensemble: {start: 3, n: 20}   # setseed 2 + 1, ..., anzsim = 20
+  lpd_seed: 10
+  variance: {start: 10, n: 16}  # 1 + anzsim (15) nets
+
+strategy:
+  fee: 0.001
+  lpd_risk: {quantile: 0.8, window: 20}
+
+baselines:
+  top_k: 4
+  rf:
+    mtry: [3, 5, 7]
+    min_node_size: [3, 5, 10]
+    splitrule: [variance, extratrees]   # ranger "maxstat" has no sklearn equivalent
+    n_trees: 1000
+    seed: 10
+  xgb:
+    max_depth: [3]
+    eta: [0.0001, 0.0005]
+    subsample: [1.0]
+    colsample_bytree: [0.5]
+    min_child_weight: [0.1, 0.5, 1, 5, 10, 15]
+    gamma: [4.0]
+    reg_lambda: [0.5]
+    reg_alpha: [0.0]
+    scale_pos_weight: 0.99
+    base_score: 0.5             # R xgboost default; xgboost>=2 would estimate it from labels
+    n_rounds: 500
+    early_stopping_rounds: 50
+    seed: 10
+  svr:
+    cost: [0.01, 0.1, 1.0]
+    gamma: [0.02, 0.1, 0.5]
+    epsilon: [0.7, 0.8, 0.9, 0.95]
+
+explain:
+  shap_max_rows: 300
+  shap_background: 100
