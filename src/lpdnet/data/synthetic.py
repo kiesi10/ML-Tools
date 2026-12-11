@@ -39,7 +39,9 @@ def generate_linear(
     return SyntheticData(X, y, true_lpd=np.tile(w, (n, 1)))
 
 
-def generate_time_varying_ar1(n: int, lags: int, freq: float, seed: int | None = None) -> SyntheticData:
+def generate_time_varying_ar1(
+    n: int, lags: int, freq: float, seed: int | None = None
+) -> SyntheticData:
     """``generate_data_non_linear_ar1_func``: AR(1) with coefficient ``a_t = cos(t*freq*pi/n)``.
 
     The coefficient varies with *time*, not with the inputs, so a net that only sees lagged
